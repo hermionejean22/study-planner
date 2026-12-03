@@ -100,6 +100,21 @@ export function setSubjectArchived(id, archived) {
   emit();
 }
 
+/** The target overall grade for a subject (defaults to 50 if unset). */
+export function getSubjectTarget(id) {
+  const s = getSubject(id);
+  const t = s && s.targetGrade;
+  return t == null ? 50 : t;
+}
+
+export function setSubjectTarget(id, target) {
+  const s = getSubject(id);
+  if (!s) return;
+  const n = Number(target);
+  s.targetGrade = Number.isFinite(n) ? n : 50;
+  emit();
+}
+
 export function updateSubject(id, patch) {
   const s = getSubject(id);
   if (!s) return;
@@ -259,4 +274,95 @@ export function computeOverallGrade(subjectId) {
     overall = graded.reduce((sum, a) => sum + a.grade, 0) / graded.length;
   }
   return { hasGrades: true, overall, gradedWeight: totalWeight };
+}
+
+/**
+ * Work out the average mark needed on all NOT-YET-GRADED assignments
+ * (submitted + incomplete) to finish the subject at `target` overall.
+ *
+ * Weighted model: each assignment's weight is its share of the final grade.
+ *   neededAvg = (target × totalWeight − gradedPoints) / remainingWeight
+ * where gradedPoints = Σ(grade × weight) over graded assignments.
+ *
+ * Returns an object describing the situation:
+ *   {
+ *     state: 'no-weights' | 'none-remaining' | 'secured' | 'impossible' | 'ok',
+ *     needed,          // required average on remaining (0-100), when state==='ok'
+ *     target,          // the target used
+ *     totalWeight,     // sum of ALL assignment weights
+ *     remainingWeight, // sum of weights of not-graded assignments
+ *     maxPossible,     // best achievable overall if you scored 100 on everything remaining
+ *     currentIfZero,   // overall if you scored 0 on everything remaining
+ *     weightsComplete, // whether totalWeight is ~100
+ *   }
+ */
+export function computeNeeded(subjectId, target) {
+  const all = state.assignments.filter((a) => a.subjectId === subjectId);
+  const totalWeight = all.reduce((s, a) => s + (a.weight || 0), 0);
+
+  const graded = all.filter((a) => a.status === 'graded' && a.grade != null);
+  const remaining = all.filter((a) => !(a.status === 'graded' && a.grade != null));
+  const remainingWeight = remaining.reduce((s, a) => s + (a.weight || 0), 0);
+  const gradedPoints = graded.reduce((s, a) => s + a.grade * (a.weight || 0), 0);
+
+  const weightsComplete = Math.abs(totalWeight - 100) < 0.01;
+
+  if (totalWeight <= 0) {
+    return { state: 'no-weights', target, totalWeight, remainingWeight, weightsComplete };
+  }
+
+  // Overall if you score 0 vs 100 on everything remaining.
+  const currentIfZero = gradedPoints / totalWeight;
+  const maxPossible = (gradedPoints + remainingWeight * 100) / totalWeight;
+
+  if (remainingWeight <= 0) {
+    // Nothing left to grade — the outcome is already fixed.
+    return {
+      state: 'none-remaining',
+      target,
+      totalWeight,
+      remainingWeight,
+      currentIfZero,
+      maxPossible,
+      weightsComplete,
+    };
+  }
+
+  // Average needed on remaining weighted work to reach target overall.
+  const needed = (target * totalWeight - gradedPoints) / remainingWeight;
+
+  if (needed <= 0) {
+    return {
+      state: 'secured',
+      needed: 0,
+      target,
+      totalWeight,
+      remainingWeight,
+      currentIfZero,
+      maxPossible,
+      weightsComplete,
+    };
+  }
+  if (needed > 100) {
+    return {
+      state: 'impossible',
+      needed,
+      target,
+      totalWeight,
+      remainingWeight,
+      currentIfZero,
+      maxPossible,
+      weightsComplete,
+    };
+  }
+  return {
+    state: 'ok',
+    needed,
+    target,
+    totalWeight,
+    remainingWeight,
+    currentIfZero,
+    maxPossible,
+    weightsComplete,
+  };
 }
