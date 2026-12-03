@@ -1,7 +1,7 @@
 // store.js
 // Central application state, persisted to localStorage.
 // Data model:
-//   subjects: [{ id, name, color }]
+//   subjects: [{ id, name, color, archived }]
 //   todos:    [{ id, subjectId, text, done, dueDate, importanceId, createdAt }]
 //   assignments: [{ id, subjectId, title, dueDate, weight, status, grade }]
 //   importanceCategories: [{ id, name, color }]
@@ -79,7 +79,24 @@ export function getSubject(id) {
 }
 
 export function addSubject(name, color) {
-  state.subjects.push({ id: uid(), name: name.trim(), color });
+  state.subjects.push({ id: uid(), name: name.trim(), color, archived: false });
+  emit();
+}
+
+/** Active (non-archived) subjects. */
+export function getActiveSubjects() {
+  return state.subjects.filter((s) => !s.archived);
+}
+
+/** Archived subjects. */
+export function getArchivedSubjects() {
+  return state.subjects.filter((s) => s.archived);
+}
+
+export function setSubjectArchived(id, archived) {
+  const s = getSubject(id);
+  if (!s) return;
+  s.archived = archived;
   emit();
 }
 
@@ -136,6 +153,19 @@ export function removeTodo(id) {
 
 export function getAssignments(subjectId) {
   return state.assignments.filter((a) => a.subjectId === subjectId);
+}
+
+/**
+ * Assignments across all ACTIVE (non-archived) subjects, for the dashboard.
+ * By default excludes graded ones (they're no longer "upcoming").
+ */
+export function getUpcomingAssignments({ includeGraded = false } = {}) {
+  const activeIds = new Set(getActiveSubjects().map((s) => s.id));
+  return state.assignments.filter(
+    (a) =>
+      activeIds.has(a.subjectId) &&
+      (includeGraded || a.status !== 'graded')
+  );
 }
 
 export function addAssignment({ subjectId, title, dueDate = '', weight = 0 }) {

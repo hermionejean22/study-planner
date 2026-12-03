@@ -1,6 +1,6 @@
 // components/todoList.js — a reusable to-do list bound to the store.
 import {
-  getState,
+  getActiveSubjects,
   getTodos,
   addTodo,
   updateTodo,
@@ -17,11 +17,13 @@ import { el, formatDate, dueHint, daysUntil } from '../utils.js';
  * @param {string|null} opts.subjectId - a subject id, or null for the global dashboard list.
  * @param {boolean} [opts.showSubjectTag] - show which subject each todo belongs to (dashboard view).
  * @param {boolean} [opts.allowSubjectPick] - show a subject picker in the add form (dashboard view).
+ * @param {boolean} [opts.activeOnly] - hide todos belonging to archived subjects (dashboard view).
  */
 export function TodoList({
   subjectId = null,
   showSubjectTag = false,
   allowSubjectPick = false,
+  activeOnly = false,
 }) {
   const categories = getImportanceCategories();
 
@@ -37,7 +39,7 @@ export function TodoList({
   // belong to a subject, so it appears on that subject's page too.
   let subjectSelect = null;
   if (allowSubjectPick) {
-    const subjects = getState().subjects;
+    const subjects = getActiveSubjects();
     subjectSelect = el(
       'select',
       { class: 'todo-form__subject', 'aria-label': 'Subject' },
@@ -93,7 +95,15 @@ export function TodoList({
   ]);
 
   // ---- Items ----
-  const todos = getTodos(subjectId).slice().sort((a, b) => {
+  // Build set of active subject ids to optionally exclude archived todos.
+  const activeIds = new Set(getActiveSubjects().map((s) => s.id));
+
+  let todos = getTodos(subjectId);
+  if (activeOnly) {
+    // Keep todos with no subject, or whose subject is still active.
+    todos = todos.filter((t) => !t.subjectId || activeIds.has(t.subjectId));
+  }
+  todos = todos.slice().sort((a, b) => {
     // Incomplete first, then by due date (undated last), then newest first.
     if (a.done !== b.done) return a.done ? 1 : -1;
     const da = a.dueDate || '9999-12-31';
