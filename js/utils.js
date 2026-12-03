@@ -72,6 +72,22 @@ export function dueHint(iso) {
 }
 
 /**
+ * Build the "Due <date> · <hint>" label for an assignment.
+ * Once an assignment is submitted or graded it's no longer overdue, so the
+ * overdue hint is suppressed for any non-incomplete status.
+ * @param {{dueDate?: string, status: string}} assignment
+ */
+export function dueLabel(assignment) {
+  if (!assignment.dueDate) return 'No due date';
+  const base = `Due ${formatDate(assignment.dueDate)}`;
+  const hint = dueHint(assignment.dueDate);
+  const isOverdue = (daysUntil(assignment.dueDate) ?? 1) < 0;
+  // Hide any hint that implies lateness unless the item is still incomplete.
+  if (isOverdue && assignment.status !== 'incomplete') return base;
+  return hint ? `${base} · ${hint}` : base;
+}
+
+/**
  * Pick black or white text for readability against a hex background.
  * @param {string} hex - e.g. "#43a047"
  */

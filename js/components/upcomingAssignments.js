@@ -7,7 +7,7 @@ import {
   updateAssignment,
   removeAssignment,
 } from '../store.js';
-import { el, formatDate, dueHint, daysUntil, contrastText } from '../utils.js';
+import { el, dueLabel, daysUntil, contrastText } from '../utils.js';
 import { navigate } from '../router.js';
 
 const STATUSES = [
@@ -38,7 +38,8 @@ export function UpcomingAssignments() {
 
   for (const a of assignments) {
     const subject = getSubject(a.subjectId);
-    const overdue = a.status !== 'graded' && (daysUntil(a.dueDate) ?? 1) < 0;
+    // Only an un-submitted (incomplete) assignment can be "overdue".
+    const overdue = a.status === 'incomplete' && (daysUntil(a.dueDate) ?? 1) < 0;
 
     // Subject tag (click to open the subject page).
     const tag = subject
@@ -99,9 +100,7 @@ export function UpcomingAssignments() {
       el(
         'span',
         { class: 'asg-card__due' + (overdue ? ' is-overdue' : '') },
-        a.dueDate
-          ? `Due ${formatDate(a.dueDate)} · ${dueHint(a.dueDate)}`
-          : 'No due date'
+        dueLabel(a)
       ),
       el('span', { class: 'asg-card__weight' }, `Weight ${a.weight}%`),
     ];

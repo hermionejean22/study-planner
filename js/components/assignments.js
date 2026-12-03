@@ -6,7 +6,7 @@ import {
   updateAssignment,
   removeAssignment,
 } from '../store.js';
-import { el, formatDate, dueHint, daysUntil } from '../utils.js';
+import { el, dueLabel, daysUntil } from '../utils.js';
 
 const STATUSES = [
   { value: 'incomplete', label: 'Incomplete' },
@@ -77,8 +77,9 @@ export function Assignments({ subjectId }) {
   }
 
   for (const a of assignments) {
+    // Only an un-submitted (incomplete) assignment can be "overdue".
     const overdue =
-      a.status !== 'graded' && (daysUntil(a.dueDate) ?? 1) < 0;
+      a.status === 'incomplete' && (daysUntil(a.dueDate) ?? 1) < 0;
 
     // Status dropdown
     const statusSelect = el(
@@ -126,7 +127,7 @@ export function Assignments({ subjectId }) {
         {
           class: 'asg-card__due' + (overdue ? ' is-overdue' : ''),
         },
-        a.dueDate ? `Due ${formatDate(a.dueDate)} · ${dueHint(a.dueDate)}` : 'No due date'
+        dueLabel(a)
       ),
       el('span', { class: 'asg-card__weight' }, `Weight ${a.weight}%`),
     ];
